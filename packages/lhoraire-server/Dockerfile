@@ -12,6 +12,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/db/package.json packages/db/package.json
 COPY packages/lhoraire-server/package.json packages/lhoraire-server/package.json
+COPY packages/transcripts-server/package.json packages/transcripts-server/package.json
 COPY packages/server/package.json packages/server/package.json
 COPY packages/auth-node/package.json packages/auth-node/package.json
 COPY packages/auth-web/package.json packages/auth-web/package.json

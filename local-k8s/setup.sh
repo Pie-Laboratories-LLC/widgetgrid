@@ -130,6 +130,13 @@ else
 fi
 
 echo
+echo "== service-transcripts image =="
+# The Last Naming's opt-in transcripts (packages/transcripts-server): this
+# repo, plain HTTP, Postgres -- the tln_transcripts table (npm run db:migrate).
+docker build -f packages/transcripts-server/Dockerfile -t service-transcripts:local .
+kind load docker-image service-transcripts:local --name "$CLUSTER_NAME"
+
+echo
 echo "== service-magie image =="
 # The Last Naming's magic service: the maze model of magic, in the same repo
 # (magie/service), built from Dockerfile.service-magie with the repo as the
@@ -194,6 +201,9 @@ if [ -n "$HAVE_GRAMMAR" ]; then
   # Same reason again: a fixed :local tag.
   kubectl rollout restart deployment/service-grammar -n widgetgrid
 fi
+kubectl apply -f local-k8s/manifests/service-transcripts.yaml
+# A fixed :local tag again.
+kubectl rollout restart deployment/service-transcripts -n widgetgrid
 if [ -n "$HAVE_MAGIE" ]; then
   kubectl apply -f local-k8s/manifests/service-magie.yaml
   # Same reason again: a fixed :local tag.
@@ -216,6 +226,7 @@ fi
 if [ -n "$HAVE_GRAMMAR" ]; then
   kubectl rollout status deployment/service-grammar -n widgetgrid --timeout=180s
 fi
+kubectl rollout status deployment/service-transcripts -n widgetgrid --timeout=180s
 if [ -n "$HAVE_MAGIE" ]; then
   kubectl rollout status deployment/service-magie -n widgetgrid --timeout=180s
 fi

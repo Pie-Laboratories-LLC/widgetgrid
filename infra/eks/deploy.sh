@@ -57,6 +57,7 @@ LHORAIRE_REPO="${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com/lhoraire-server"
 CREATURES_REPO="${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com/service-creatures"
 GRAMMAR_REPO="${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com/service-grammar"
 MAGIE_REPO="${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com/service-magie"
+TRANSCRIPTS_REPO="${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com/service-transcripts"
 
 rds_outputs=$(aws cloudformation describe-stacks --region "$REGION" --stack-name "$RDS_STACK" --query 'Stacks[0].Outputs' --output json)
 DB_SECRET_ARN=$(echo "$rds_outputs" | jq -r '.[] | select(.OutputKey=="DbSecretArn") | .OutputValue')
@@ -153,6 +154,7 @@ LHORAIRE_IMAGE="${LHORAIRE_REPO}:${IMAGE_TAG}"
 CREATURES_IMAGE="${CREATURES_REPO}:${IMAGE_TAG}"
 GRAMMAR_IMAGE="${GRAMMAR_REPO}:${IMAGE_TAG}"
 MAGIE_IMAGE="${MAGIE_REPO}:${IMAGE_TAG}"
+TRANSCRIPTS_IMAGE="${TRANSCRIPTS_REPO}:${IMAGE_TAG}"
 MIGRATE_IMAGE="${SERVER_REPO}:migrate-${IMAGE_TAG}"  # shares the server repo -- one-off, not worth its own ECR repo
 
 aws ecr get-login-password --region "$REGION" | \
@@ -254,6 +256,13 @@ echo
 echo "== service-creatures image (from ${C_LIBRARIES_SRC_DIR}'s Dockerfile.service-creatures) =="
 docker build --platform "$IMAGE_PLATFORM" -f "${C_LIBRARIES_SRC_DIR}/Dockerfile.service-creatures" -t "$CREATURES_IMAGE" "$C_LIBRARIES_SRC_DIR"
 docker push "$CREATURES_IMAGE"
+
+# The Last Naming's opt-in transcripts (packages/transcripts-server): this
+# repo, plain Node; its table comes with the migrations below.
+echo
+echo "== service-transcripts image =="
+docker build --platform "$IMAGE_PLATFORM" -f packages/transcripts-server/Dockerfile -t "$TRANSCRIPTS_IMAGE" .
+docker push "$TRANSCRIPTS_IMAGE"
 
 # Its conversation service, from the same repo: grammar/xbar's own
 # Dockerfile.service-grammar, with that directory as the context (its
@@ -415,7 +424,7 @@ kubectl get jobs -n widgetgrid -o name | grep '^job.batch/seed-' | grep -v "$SEE
 
 echo
 echo "== applying app manifests =="
-export SERVER_IMAGE STATIC_IMAGE EMBUSCADE_IMAGE LHORAIRE_IMAGE CREATURES_IMAGE GRAMMAR_IMAGE MAGIE_IMAGE BLOG_S3_BUCKET BLOG_ASSETS_BASE_URL MEDIA_S3_BUCKET SITE_ORIGIN
+export SERVER_IMAGE STATIC_IMAGE EMBUSCADE_IMAGE LHORAIRE_IMAGE CREATURES_IMAGE GRAMMAR_IMAGE MAGIE_IMAGE TRANSCRIPTS_IMAGE BLOG_S3_BUCKET BLOG_ASSETS_BASE_URL MEDIA_S3_BUCKET SITE_ORIGIN
 envsubst < infra/eks/manifests/widgetgrid-server.yaml | kubectl apply -f -
 envsubst < infra/eks/manifests/static-server.yaml | kubectl apply -f -
 envsubst < infra/eks/manifests/embuscade-server.yaml | kubectl apply -f -
@@ -423,6 +432,7 @@ envsubst < infra/eks/manifests/lhoraire-server.yaml | kubectl apply -f -
 envsubst < infra/eks/manifests/service-creatures.yaml | kubectl apply -f -
 envsubst < infra/eks/manifests/service-grammar.yaml | kubectl apply -f -
 envsubst < infra/eks/manifests/service-magie.yaml | kubectl apply -f -
+envsubst < infra/eks/manifests/service-transcripts.yaml | kubectl apply -f -
 kubectl apply -f infra/eks/manifests/envoy-gateway.yaml
 # Pick up a rebuilt image on re-runs: the tag changes every run (unlike
 # local-k8s/setup.sh's fixed :local), so this is normally implicit via the
@@ -441,6 +451,7 @@ kubectl wait --for=condition=ready pod -l app=lhoraire-server -n widgetgrid --ti
 kubectl rollout status deployment/service-creatures -n widgetgrid --timeout=180s
 kubectl rollout status deployment/service-grammar -n widgetgrid --timeout=180s
 kubectl rollout status deployment/service-magie -n widgetgrid --timeout=180s
+kubectl rollout status deployment/service-transcripts -n widgetgrid --timeout=180s
 kubectl rollout status deployment/envoy-gateway -n widgetgrid --timeout=180s
 # No separate pod wait for envoy-gateway: rollout status above already
 # means ready, and a pod wait races with superseded pods when this run

@@ -1,0 +1,17 @@
+{
+  "name": "@widgetgrid/transcripts-server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "The Last Naming's opt-in transcripts: PUT /<game id>, kept in Postgres (tln_transcripts). Plain HTTP, behind the gateway at /transcripts/.",
+  "main": "src/index.js",
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@widgetgrid/db": "*",
+    "pg": "8.23.0"
+  }
+}

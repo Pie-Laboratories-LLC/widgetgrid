@@ -70,6 +70,14 @@ export class SharedStack extends Stack {
       removalPolicy: RemovalPolicy.RETAIN,
     });
 
+    // The Last Naming's opt-in transcripts (packages/transcripts-server):
+    // built from its own Dockerfile (see infra/eks/deploy.sh).
+    this.transcriptsRepository = new ecr.Repository(this, 'TranscriptsRepository', {
+      repositoryName: 'service-transcripts',
+      imageScanOnPush: true,
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+
     new CfnOutput(this, 'ServerRepositoryUri', { value: this.serverRepository.repositoryUri });
     new CfnOutput(this, 'StaticRepositoryUri', { value: this.staticRepository.repositoryUri });
     new CfnOutput(this, 'EmbuscadeRepositoryUri', { value: this.embuscadeRepository.repositoryUri });
@@ -77,5 +85,6 @@ export class SharedStack extends Stack {
     new CfnOutput(this, 'CreaturesRepositoryUri', { value: this.creaturesRepository.repositoryUri });
     new CfnOutput(this, 'GrammarRepositoryUri', { value: this.grammarRepository.repositoryUri });
     new CfnOutput(this, 'MagieRepositoryUri', { value: this.magieRepository.repositoryUri });
+    new CfnOutput(this, 'TranscriptsRepositoryUri', { value: this.transcriptsRepository.repositoryUri });
   }
 }
