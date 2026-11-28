@@ -46,6 +46,7 @@ async function seedHomePage(pool) {
     content: {
       links: {
         patreon: 'https://www.patreon.com/cw/PieLaboratoriesLLC',
+        kofi: 'https://ko-fi.com/A5N42BGFS9',
         youtube: 'https://www.youtube.com/@PieLaboratoriesLLC',
         bluesky: 'https://bsky.app/profile/pielabs.bsky.social',
         github: 'https://github.com/Pie-Laboratories-LLC',
