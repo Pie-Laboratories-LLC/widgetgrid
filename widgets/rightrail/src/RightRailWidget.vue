@@ -22,6 +22,15 @@
 // runtime -- a few small path strings don't need an asset pipeline.
 const ICONS = [
   {
+    // (first: Pie Laboratories on Patreon -- its link known already, so
+    // shown even before the DB content gives one)
+    key: 'patreon',
+    label: 'Patreon',
+    hex: '000000',
+    url: 'https://www.patreon.com/cw/PieLaboratoriesLLC',
+    path: 'M22.957 7.21c-.004-3.064-2.391-5.576-5.191-6.482-3.478-1.125-8.064-.962-11.384.604C2.357 3.231 1.093 7.391 1.046 11.54c-.039 3.411.302 12.396 5.369 12.46 3.765.047 4.326-4.804 6.068-7.141 1.24-1.662 2.836-2.132 4.801-2.618 3.376-.836 5.678-3.501 5.673-7.031Z',
+  },
+  {
     key: 'youtube',
     label: 'YouTube',
     hex: 'FF0000',
@@ -67,7 +76,7 @@ export default {
     // widget's DB content without a widget rebuild -- '#' until then.
     items() {
       const links = this.data?.links ?? {};
-      return ICONS.map((icon) => ({ ...icon, url: links[icon.key] || '#' }));
+      return ICONS.map((icon) => ({ ...icon, url: links[icon.key] || icon.url || '#' }));
     },
   },
   created() {
