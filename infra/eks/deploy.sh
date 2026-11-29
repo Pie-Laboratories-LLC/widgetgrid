@@ -202,16 +202,18 @@ mkdir -p widgets/embuscade/.vendor-src/packages/client
 cp -r "${EMBUSCADE_SRC_DIR}/packages/client/dist" widgets/embuscade/.vendor-src/packages/client/dist
 
 # And widgets/lastnaming's (~/GIT/the-last-naming, private) -- same
-# staging. Its dist/ carries the packed glTF too (dist/assets/). See
+# staging. The game is its text version, packages/if (the browser game,
+# packages/client, retired from the site 2026-11-29); its dist/ carries the
+# packed glTF too (dist/assets/). See
 # widgets/lastnaming/scripts/vendor-lastnaming.mjs.
 LASTNAMING_SRC_DIR="${LASTNAMING_REPO_DIR:-../the-last-naming}"
-if [ ! -f "${LASTNAMING_SRC_DIR}/packages/client/dist/the-last-naming.js" ]; then
-  echo "Missing ${LASTNAMING_SRC_DIR}/packages/client/dist -- run 'npm run build' in ${LASTNAMING_SRC_DIR} first (or set LASTNAMING_REPO_DIR)." >&2
+if [ ! -f "${LASTNAMING_SRC_DIR}/packages/if/dist/the-last-naming.js" ]; then
+  echo "Missing ${LASTNAMING_SRC_DIR}/packages/if/dist -- run 'npm run build' in ${LASTNAMING_SRC_DIR} first (or set LASTNAMING_REPO_DIR)." >&2
   exit 1
 fi
 rm -rf widgets/lastnaming/.vendor-src
-mkdir -p widgets/lastnaming/.vendor-src/packages/client
-cp -r "${LASTNAMING_SRC_DIR}/packages/client/dist" widgets/lastnaming/.vendor-src/packages/client/dist
+mkdir -p widgets/lastnaming/.vendor-src/packages/if
+cp -r "${LASTNAMING_SRC_DIR}/packages/if/dist" widgets/lastnaming/.vendor-src/packages/if/dist
 
 # The Turnstile site key (public -- the subscribe form's captcha) is baked
 # into the widget bundles at build time. Read straight out of .env rather

@@ -3,7 +3,9 @@
 // dist/the-last-naming-vendor/. The game (~/GIT/the-last-naming, private)
 // is a separate repo with its own npm workspaces and Vite build, not a
 // widgetgrid workspace -- same vendoring boundary as
-// widgets/embuscade/scripts/vendor-embuscade.mjs. Its packages/client
+// widgets/embuscade/scripts/vendor-embuscade.mjs. The game is its text
+// version, packages/if (the browser game, packages/client, retired from the
+// site 2026-11-29). Its packages/if
 // `npm run build` must already have been run: that produces
 // dist/the-last-naming.js (ES module exporting mount()),
 // dist/the-last-naming.css and dist/assets/ (the packed glTF, which the
@@ -19,7 +21,7 @@ const dest = path.join(root, 'dist/the-last-naming-vendor');
 // copy).
 const repoDir = process.env.LASTNAMING_REPO_DIR
   ?? path.resolve(root, '../../../the-last-naming');
-const clientDistDir = path.join(repoDir, 'packages/client/dist');
+const clientDistDir = path.join(repoDir, 'packages/if/dist');
 
 if (!(await exists(path.join(clientDistDir, 'the-last-naming.js')))) {
   throw new Error(

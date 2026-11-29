@@ -5,18 +5,16 @@
 </template>
 
 <script>
-// Wraps ~/GIT/the-last-naming's client (a separate, private repo --
-// vanilla JS and three.js, no Vue), vendored in at build time by
-// scripts/vendor-lastnaming.mjs. Its contract: mount(container) renders
-// the scene and returns unmount(), which stops its frame loop and frees
-// its GPU resources. MainWidget.vue unmounts this component whenever the
-// view switches away (v-else-if), so nothing keeps rendering behind
-// another view. It loads its glTF from beside its own bundle
-// (/widgets/the-last-naming-vendor/assets/). ?explore in the address
-// (/games/the-last-naming?explore) turns on its walk-about mode, and
-// ?stress its stress test (a migration-sized crowd, and what each frame
-// costs) -- the owner's tools, not linked from anywhere. The game reads
-// them from the address itself (optionsFromAddress).
+// Wraps ~/GIT/the-last-naming's game -- its text version, packages/if
+// (a separate, private repo -- vanilla JS and three.js, no Vue), vendored
+// in at build time by scripts/vendor-lastnaming.mjs. Its contract:
+// mount(container) renders the game -- the picture, the text and the
+// command line, all under its own .if-root -- and returns unmount(), which
+// stops its frame loops, frees its GPU resources, takes its listeners off
+// the page and sends what's left of a shared transcript. MainWidget.vue
+// unmounts this component whenever the view switches away (v-else-if), so
+// nothing keeps running behind another view. It loads its glTF from beside
+// its own bundle (/widgets/the-last-naming-vendor/assets/).
 const VENDOR_BASE = '/widgets/the-last-naming-vendor/';
 const CSS_LINK_ID = 'the-last-naming-vendor-css';
 
