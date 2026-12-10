@@ -74,8 +74,8 @@ spec:
       targetPort: 5180
       name: http
 ---
-# protocol: http -- plain HTTP/1.1 requests and replies. The mesh hop's
-# default 15s route timeout is ample: a cold /bake takes about a second.
+# protocol: http -- plain HTTP/1.1 requests and replies. 60 s from its
+# sidecar to the service (the default is 15 s), as the router below.
 apiVersion: consul.hashicorp.com/v1alpha1
 kind: ServiceDefaults
 metadata:
@@ -83,3 +83,22 @@ metadata:
   namespace: widgetgrid
 spec:
   protocol: http
+  localRequestTimeoutMs: 60000
+---
+# The mesh hop's default 15s route timeout was too short: The Last
+# Naming's /bake (the clerk with his clips baked in) takes about 16 s on
+# the t4g nodes, so it came back 504 every time, and the game's pause
+# came up and the bake was tried again, round and round (2026-12-09).
+# 60 s, as the gateway's route for /creatures/ (envoy/envoy-eks.yaml).
+apiVersion: consul.hashicorp.com/v1alpha1
+kind: ServiceRouter
+metadata:
+  name: service-creatures
+  namespace: widgetgrid
+spec:
+  routes:
+    - match:
+        http:
+          pathPrefix: /
+      destination:
+        requestTimeout: 60s
