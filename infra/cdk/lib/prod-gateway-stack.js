@@ -1,4 +1,7 @@
-import { Stack, CfnOutput } from 'aws-cdk-lib';
+import { Stack, CfnOutput, Duration, RemovalPolicy } from 'aws-cdk-lib';
+import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
+import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as elbv2 from 'aws-cdk-lib/aws-elasticloadbalancingv2';
 import * as route53 from 'aws-cdk-lib/aws-route53';
@@ -8,6 +11,11 @@ import { ENVOY_GATEWAY_NODE_PORT } from './eks-stack.js';
 
 const PROD_HOST = 'www.pie-laboratories.com';
 const APEX_HOST = 'pie-laboratories.com';
+// What the CDN serves from S3 instead of the cluster: The Last Naming's
+// models, fonts and icons (packages/if/dist/assets in ~/GIT/the-last-naming,
+// synced by infra/eks/deploy.sh) -- at the same path the static server used
+// to serve them from, so the game itself doesn't change.
+export const GAME_ASSETS_PATH = 'widgets/the-last-naming-vendor/assets';
 
 // The public sibling of DevGatewayStack -- same VPC/ALB/NodePort-egress
 // shape, but no Cognito/SAML wall at all: this is the environment meant to
@@ -59,28 +67,90 @@ export class ProdGatewayStack extends Stack {
       targetPort: 443,
     });
 
-    new route53.ARecord(this, 'ProdAliasRecord', {
-      zone: hostedZone,
-      recordName: 'www',
-      target: route53.RecordTarget.fromAlias(new route53Targets.LoadBalancerTarget(alb)),
-    });
-
-    // Apex (pie-laboratories.com, no subdomain) aliases the same ALB --
-    // it never reaches the app itself, only exists so the redirect rule
-    // below has something to answer on. recordName omitted, not 'www' or
-    // '', to alias the zone's own root.
-    new route53.ARecord(this, 'ApexAliasRecord', {
-      zone: hostedZone,
-      target: route53.RecordTarget.fromAlias(new route53Targets.LoadBalancerTarget(alb)),
-    });
-
     // APEX_HOST as a SAN, not a second Certificate -- one cert covers both
-    // names this ALB terminates TLS for.
+    // names this ALB terminates TLS for. (CloudFront uses it too, below:
+    // it's in us-east-1, as CloudFront requires.)
     const certificate = new Certificate(this, 'ProdCertificate', {
       domainName: PROD_HOST,
       subjectAlternativeNames: [APEX_HOST],
       validation: CertificateValidation.fromDns(hostedZone),
     });
+
+    // THE CDN (2026-12-10): CloudFront in front of the whole site, so the
+    // game's assets come from S3, cached at the edge, instead of from the
+    // static-server pods (max-age=0, every player's every model through two
+    // t4g nodes) -- and a changed model is an `aws s3 sync`, not an image
+    // rebuild.
+    //
+    // Everything else goes on to this ALB exactly as before: uncached, every
+    // header, cookie and query string passed (ALL_VIEWER). The Host header
+    // passed is www's (or the apex's, which the ALB still redirects), so
+    // CloudFront's TLS to the ALB is checked against that name -- the
+    // certificate above covers it; no origin-only hostname needed. 60 s is
+    // CloudFront's longest wait between bytes without a quota raise: a quiet
+    // stream (WatchSiteConfig, the chat and blog subscriptions) is cut then,
+    // and reconnects 2 s later as every one of them already does.
+    const gameAssets = new s3.Bucket(this, 'GameAssets', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    this.gameAssets = gameAssets;
+    const site = new origins.HttpOrigin(alb.loadBalancerDnsName, {
+      protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY,
+      readTimeout: Duration.seconds(60),
+    });
+    const distribution = new cloudfront.Distribution(this, 'Cdn', {
+      comment: 'pie-laboratories.com: the site (ALB), and The Last Naming\'s assets (S3)',
+      domainNames: [PROD_HOST, APEX_HOST],
+      certificate,
+      priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
+      defaultBehavior: {
+        origin: site,
+        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+        allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
+        cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+        originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER,
+        compress: false,
+      },
+      additionalBehaviors: {
+        [`/${GAME_ASSETS_PATH}/*`]: {
+          origin: origins.S3BucketOrigin.withOriginAccessControl(gameAssets),
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+          cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+          compress: true,
+        },
+      },
+    });
+
+    // Where www and the apex point: the ALB, until `-c prodCdn=true` -- then
+    // CloudFront. Two phases, so the distribution can be tried (curl
+    // --resolve) before anyone's sent to it; and back is the same flag.
+    const viaCdn = this.node.tryGetContext('prodCdn') === 'true' || this.node.tryGetContext('prodCdn') === true;
+    const front = () => route53.RecordTarget.fromAlias(viaCdn
+      ? new route53Targets.CloudFrontTarget(distribution)
+      : new route53Targets.LoadBalancerTarget(alb));
+
+    new route53.ARecord(this, 'ProdAliasRecord', {
+      zone: hostedZone,
+      recordName: 'www',
+      target: front(),
+    });
+
+    // Apex (pie-laboratories.com, no subdomain) aliases the same front --
+    // it never reaches the app itself, only exists so the redirect rule
+    // below has something to answer on. recordName omitted, not 'www' or
+    // '', to alias the zone's own root.
+    new route53.ARecord(this, 'ApexAliasRecord', {
+      zone: hostedZone,
+      target: front(),
+    });
+
+    new CfnOutput(this, 'CdnDomain', { value: distribution.distributionDomainName });
+    new CfnOutput(this, 'CdnDistributionId', { value: distribution.distributionId });
+    new CfnOutput(this, 'GameAssetsBucket', { value: gameAssets.bucketName });
 
     // Set via `-c prodEnvoyTargetGroupArn=<arn>` on this stack's next
     // deploy, AFTER WidgetgridProdEksStack has deployed and printed its

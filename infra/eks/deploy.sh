@@ -215,6 +215,30 @@ rm -rf widgets/lastnaming/.vendor-src
 mkdir -p widgets/lastnaming/.vendor-src/packages/if
 cp -r "${LASTNAMING_SRC_DIR}/packages/if/dist" widgets/lastnaming/.vendor-src/packages/if/dist
 
+# The game's assets to S3 (prod): CloudFront serves /widgets/the-last-naming-vendor/assets/* from the
+# gateway stack's bucket, not from the static server (infra/cdk/lib/prod-gateway-stack.js, 2026-12-10).
+# .glb with their own type (S3 would guess octet-stream); browsers recheck hourly, CloudFront keeps a
+# year -- and is told to forget the path here, as a re-exported model keeps its name. The static image
+# still carries them too: pointing DNS back at the ALB (-c prodCdn=false) loses nothing.
+if [ "$ENV" = prod ]; then
+  gateway_outputs=$(aws cloudformation describe-stacks --region "$REGION" --stack-name "$GATEWAY_STACK" --query 'Stacks[0].Outputs' --output json)
+  ASSETS_BUCKET=$(echo "$gateway_outputs" | jq -r '.[] | select(.OutputKey=="GameAssetsBucket") | .OutputValue')
+  CDN_ID=$(echo "$gateway_outputs" | jq -r '.[] | select(.OutputKey=="CdnDistributionId") | .OutputValue')
+  if [ -n "$ASSETS_BUCKET" ] && [ "$ASSETS_BUCKET" != null ]; then
+    echo "== The Last Naming's assets -> s3://${ASSETS_BUCKET} =="
+    ASSETS_PREFIX=widgets/the-last-naming-vendor/assets
+    ASSETS_CACHE="public, max-age=3600, s-maxage=31536000"
+    aws s3 sync "${LASTNAMING_SRC_DIR}/packages/if/dist/assets" "s3://${ASSETS_BUCKET}/${ASSETS_PREFIX}" \
+      --exclude "*" --include "*.glb" --content-type model/gltf-binary --cache-control "$ASSETS_CACHE" --only-show-errors
+    aws s3 sync "${LASTNAMING_SRC_DIR}/packages/if/dist/assets" "s3://${ASSETS_BUCKET}/${ASSETS_PREFIX}" \
+      --exclude "*.glb" --cache-control "$ASSETS_CACHE" --only-show-errors
+    aws cloudfront create-invalidation --distribution-id "$CDN_ID" --paths "/${ASSETS_PREFIX}/*" \
+      --query 'Invalidation.Id' --output text
+  else
+    echo "No GameAssetsBucket output on ${GATEWAY_STACK} -- assets served by the static image only" >&2
+  fi
+fi
+
 # The Turnstile site key (public -- the subscribe form's captcha) is baked
 # into the widget bundles at build time. Read straight out of .env rather
 # than sourcing it here: .env is only sourced further down, deliberately
