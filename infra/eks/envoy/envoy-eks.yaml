@@ -15,9 +15,14 @@
 # login and chat entirely in production.
 #
 # Two differences from infra/envoy/envoy.yaml's own sketch:
-# 1. No CORS block -- this Envoy really is the single public origin here
-#    (unlike local-k8s/envoy/envoy-local.yaml's SPA-dev-server-is-a-different-origin
-#    case), so no cross-origin requests ever reach it.
+# 1. No CORS for the site itself -- this Envoy really is the single public
+#    origin here (unlike local-k8s/envoy/envoy-local.yaml's
+#    SPA-dev-server-is-a-different-origin case). The exception: The Last
+#    Naming's services (/creatures/, /grammar/, /magie/, /transcripts/) answer
+#    CORS for itch.io's HTML5 frames only (*.itch.zone, and its older CDN
+#    host), where the game is also published (2026-12-27) -- the services
+#    themselves still run with CORS=non, two Access-Control-Allow-Origin
+#    headers being refused by browsers.
 # 2. Both routes use `timeout: 0s`, not infra/envoy/envoy.yaml's 30s --
 #    that 30s note is flagged in that file itself as provisional pending
 #    SubscribeWidgetUpdates actually being implemented; BlogService's
@@ -90,15 +95,74 @@ static_resources:
                         - match: { prefix: "/embuscade-ws" }
                           route: { cluster: embuscade_backend, timeout: 0s }
                         - match: { prefix: "/creatures/" }
-                          route: { cluster: creatures_backend, prefix_rewrite: "/", timeout: 60s }
+                          route:
+                            cluster: creatures_backend
+                            prefix_rewrite: "/"
+                            timeout: 60s
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              allow_origin_string_match:
+                                # itch.io's HTML5 games (The Last Naming's page there): its
+                                # frames' origins -- *.itch.zone, and its older CDN host
+                                - safe_regex: { regex: "https://([a-z0-9-]+\\.)*itch\\.zone" }
+                                - exact: "https://v6p9d9t4.ssl.hwcdn.net"
+                              allow_methods: "GET, POST, OPTIONS"
+                              allow_headers: "content-type"
+                              expose_headers: "server-timing"
+                              max_age: "1728000"
                         - match: { prefix: "/grammar/" }
-                          route: { cluster: grammar_backend, prefix_rewrite: "/", timeout: 10s }
+                          route:
+                            cluster: grammar_backend
+                            prefix_rewrite: "/"
+                            timeout: 10s
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              allow_origin_string_match:
+                                # itch.io's HTML5 games (The Last Naming's page there): its
+                                # frames' origins -- *.itch.zone, and its older CDN host
+                                - safe_regex: { regex: "https://([a-z0-9-]+\\.)*itch\\.zone" }
+                                - exact: "https://v6p9d9t4.ssl.hwcdn.net"
+                              allow_methods: "GET, POST, OPTIONS"
+                              allow_headers: "content-type"
+                              expose_headers: "server-timing"
+                              max_age: "1728000"
                         # The Last Naming's opt-in transcripts (service-transcripts.yaml):
                         # the same arrangement, PUT /transcripts/<game id>
                         - match: { prefix: "/transcripts/" }
-                          route: { cluster: transcripts_backend, prefix_rewrite: "/", timeout: 15s }
+                          route:
+                            cluster: transcripts_backend
+                            prefix_rewrite: "/"
+                            timeout: 15s
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              allow_origin_string_match:
+                                # itch.io's HTML5 games (The Last Naming's page there): its
+                                # frames' origins -- *.itch.zone, and its older CDN host
+                                - safe_regex: { regex: "https://([a-z0-9-]+\\.)*itch\\.zone" }
+                                - exact: "https://v6p9d9t4.ssl.hwcdn.net"
+                              allow_methods: "GET, PUT, OPTIONS"
+                              allow_headers: "content-type"
+                              max_age: "1728000"
                         - match: { prefix: "/magie/" }
-                          route: { cluster: magie_backend, prefix_rewrite: "/", timeout: 10s }
+                          route:
+                            cluster: magie_backend
+                            prefix_rewrite: "/"
+                            timeout: 10s
+                          typed_per_filter_config:
+                            envoy.filters.http.cors:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy
+                              allow_origin_string_match:
+                                # itch.io's HTML5 games (The Last Naming's page there): its
+                                # frames' origins -- *.itch.zone, and its older CDN host
+                                - safe_regex: { regex: "https://([a-z0-9-]+\\.)*itch\\.zone" }
+                                - exact: "https://v6p9d9t4.ssl.hwcdn.net"
+                              allow_methods: "GET, POST, OPTIONS"
+                              allow_headers: "content-type"
+                              expose_headers: "server-timing"
+                              max_age: "1728000"
                         # Everything else: the static SPA/widget bundles,
                         # served by static-server.
                         - match: { prefix: "/" }
@@ -107,6 +171,11 @@ static_resources:
                   - name: envoy.filters.http.grpc_web
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.grpc_web.v3.GrpcWeb
+                  # CORS for the game services' routes only (their cors policies) -- every
+                  # other route has none, so it stays same-origin as before
+                  - name: envoy.filters.http.cors
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.cors.v3.Cors
                   - name: envoy.filters.http.router
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
